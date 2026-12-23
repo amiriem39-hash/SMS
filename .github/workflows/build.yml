@@ -29,7 +29,9 @@ jobs:
 
       - name: Prevent buildozer from re-triggering the broken auto-update
         run: |
-          grep -q "android.skip_update" buildozer.spec || echo "android.skip_update = True" >> buildozer.spec
+          grep -q "^android.skip_update" buildozer.spec || sed -i '/^\[app\]/a android.skip_update = True' buildozer.spec
+          echo "---- buildozer.spec after edit ----"
+          cat buildozer.spec
 
       - name: Build APK
         run: |
