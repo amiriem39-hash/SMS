@@ -1,12 +1,20 @@
 import json
 import os
 from kivy.app import App
+from kivy.core.text import LabelBase
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.uix.button import Button
 
 CONFIG_PATH = "config.json"
+FONT_PATH = "Vazirmatn-Regular.ttf"
+
+if os.path.exists(FONT_PATH):
+    LabelBase.register(name="Vazir", fn_regular=FONT_PATH)
+    FONT_NAME = "Vazir"
+else:
+    FONT_NAME = None
 
 
 def load_config():
@@ -26,18 +34,24 @@ class SmsForwarderApp(App):
         cfg = load_config()
         self.root_layout = BoxLayout(orientation="vertical", padding=20, spacing=10)
 
-        self.root_layout.add_widget(Label(text="توکن ربات تلگرام:"))
-        self.token_input = TextInput(text=cfg.get("BOT_TOKEN", ""), multiline=False)
+        self.root_layout.add_widget(Label(text="توکن ربات تلگرام:", font_name=FONT_NAME))
+        self.token_input = TextInput(text=cfg.get("BOT_TOKEN", ""), multiline=False, font_name=FONT_NAME)
         self.root_layout.add_widget(self.token_input)
 
-        self.root_layout.add_widget(Label(text="Chat ID شما:"))
-        self.chat_input = TextInput(text=cfg.get("CHAT_ID", ""), multiline=False)
+        self.root_layout.add_widget(Label(text="Chat ID شما:", font_name=FONT_NAME))
+        self.chat_input = TextInput(text=cfg.get("CHAT_ID", ""), multiline=False, font_name=FONT_NAME)
         self.root_layout.add_widget(self.chat_input)
 
-        self.status = Label(text="برای شروع، ذخیره و شروع سرویس را بزنید")
+        self.status = Label(
+            text="برای شروع، ذخیره و شروع سرویس را بزنید",
+            font_name=FONT_NAME,
+            halign="center",
+            valign="middle",
+        )
+        self.status.bind(size=self.status.setter("text_size"))
         self.root_layout.add_widget(self.status)
 
-        start_btn = Button(text="ذخیره و شروع سرویس", size_hint=(1, 0.3))
+        start_btn = Button(text="ذخیره و شروع سرویس", size_hint=(1, 0.3), font_name=FONT_NAME)
         start_btn.bind(on_press=self.start_service)
         self.root_layout.add_widget(start_btn)
 
@@ -57,7 +71,7 @@ class SmsForwarderApp(App):
             service.start(mActivity, argument)
             self.status.text = "سرویس شروع شد. اپ را می‌توانید ببندید."
         except Exception as e:
-            self.status.text = f"خطا در شروع سرویس: {e}"
+            self.status.text = f"خطا: {type(e).__name__}: {e}"
 
     def request_permissions(self):
         try:

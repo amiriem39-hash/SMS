@@ -4,7 +4,7 @@ package.name = smsforwarder
 package.domain = org.test
 
 source.dir = .
-source.include_exts = py,png,jpg,kv,atlas,json
+source.include_exts = py,png,jpg,kv,atlas,json,ttf
 
 version = 1.0
 requirements = python3,kivy,pyjnius,android
