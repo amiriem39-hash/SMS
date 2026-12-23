@@ -15,6 +15,8 @@ android.permissions = RECEIVE_SMS,READ_SMS,INTERNET,FOREGROUND_SERVICE
 android.api = 33
 android.minapi = 21
 android.archs = arm64-v8a
+android.build_tools = 34.0.0
+android.sdk = 33
 
 orientation = portrait
 fullscreen = 0
