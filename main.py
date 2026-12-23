@@ -49,7 +49,6 @@ class SmsForwarderApp(App):
             "CHAT_ID": self.chat_input.text.strip(),
         })
         self.request_permissions()
-        from android import AndroidService
         try:
             from jnius import autoclass
             service = autoclass("org.test.smsforwarder.ServiceSmsservice")
