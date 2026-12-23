@@ -13,6 +13,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: First pass (sets up SDK, may fail on build-tools)
+        run: |
+          yes | buildozer -v android debug || true
+
+      - name: Manually install a working build-tools + platform version
+        run: |
+          SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
+          SDKMGR="$SDK_ROOT/tools/bin/sdkmanager"
+          if [ ! -f "$SDKMGR" ]; then
+            SDKMGR=$(find "$HOME/.buildozer" -path "*bin/sdkmanager" | head -n1)
+          fi
+          echo "Using sdkmanager at: $SDKMGR"
+          yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "build-tools;34.0.0" "platforms;android-33"
+
+      - name: Prevent buildozer from re-triggering the broken auto-update
+        run: |
+          grep -q "android.skip_update" buildozer.spec || echo "android.skip_update = True" >> buildozer.spec
+
       - name: Build APK
         run: |
           yes | buildozer -v android debug
