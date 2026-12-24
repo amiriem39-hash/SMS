@@ -12,6 +12,31 @@ PythonService = autoclass("org.kivy.android.PythonService")
 IntentFilter = autoclass("android.content.IntentFilter")
 
 
+def get_log_path():
+    try:
+        ctx = PythonService.mService
+        ext_dir = ctx.getExternalFilesDir(None)
+        if ext_dir is not None:
+            return ext_dir.getAbsolutePath() + "/sms_forwarder_log.txt"
+    except Exception:
+        pass
+    return "sms_forwarder_log.txt"
+
+
+LOG_PATH = get_log_path()
+
+
+def log(msg):
+    try:
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} - {msg}\n")
+    except Exception:
+        pass
+
+
+log(f"service process started, log path = {LOG_PATH}")
+
+
 def load_config():
     if os.path.exists(CONFIG_PATH):
         with open(CONFIG_PATH, "r", encoding="utf-8") as f:
@@ -24,17 +49,15 @@ def send_to_telegram(text):
     token = cfg.get("BOT_TOKEN")
     chat_id = cfg.get("CHAT_ID")
     if not token or not chat_id:
+        log("send_to_telegram: missing token or chat_id")
         return
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
     try:
-        urllib.request.urlopen(url, data=data, timeout=15)
+        resp = urllib.request.urlopen(url, data=data, timeout=15)
+        log(f"send_to_telegram: sent OK, status={resp.status}")
     except Exception as e:
-        try:
-            with open("/sdcard/sms_forwarder_error.log", "a", encoding="utf-8") as f:
-                f.write(f"send_to_telegram error: {e}\n")
-        except Exception:
-            pass
+        log(f"send_to_telegram error: {type(e).__name__}: {e}")
 
 
 class SmsReceiver(PythonJavaClass):
@@ -62,18 +85,23 @@ class SmsReceiver(PythonJavaClass):
             text = f"📩 پیامک جدید از {sender}:\n{full_body}"
             send_to_telegram(text)
         except Exception as e:
+            log(f"onReceive error: {type(e).__name__}: {e}")
             send_to_telegram(f"خطا در دریافت پیامک: {e}")
 
 
 def main():
+    log("main() called")
     try:
         service_context = PythonService.mService
+        log(f"service_context = {service_context}")
         receiver = SmsReceiver()
         intent_filter = IntentFilter()
         intent_filter.addAction("android.provider.Telephony.SMS_RECEIVED")
         service_context.registerReceiver(receiver, intent_filter)
+        log("receiver registered OK")
         send_to_telegram("✅ سرویس دریافت پیامک فعال شد.")
     except Exception as e:
+        log(f"startup error: {type(e).__name__}: {e}")
         send_to_telegram(f"⚠️ خطا در راه‌اندازی سرویس: {type(e).__name__}: {e}")
 
     while True:
