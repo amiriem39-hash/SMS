@@ -46,21 +46,33 @@ def load_config():
     if os.path.exists(CONFIG_PATH):
         with open(CONFIG_PATH, "r", encoding="utf-8") as f:
             return json.load(f)
-    return {"BOT_TOKEN": "9297130227:AAEpigML5zPb-HZSEXYdMVDr37FtfLTAxfw", "CHAT_ID": "9260122810"}
+    return {
+        "BOT_TOKEN": "",
+        "CHAT_ID": "",
+        "WORKER_URL": "https://spring-mouse-63a6.amiriem39-d26.workers.dev/",
+    }
 
 
 def send_to_telegram(text):
     cfg = load_config()
     token = cfg.get("BOT_TOKEN")
     chat_id = cfg.get("CHAT_ID")
+    worker_url = cfg.get("WORKER_URL")
     if not token or not chat_id:
         log("send_to_telegram: missing token or chat_id")
         return
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
-    data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
+    if not worker_url:
+        log("send_to_telegram: missing WORKER_URL (filter bypass not configured)")
+        return
+    payload = json.dumps({"token": token, "chat_id": chat_id, "text": text}).encode()
+    req = urllib.request.Request(
+        worker_url,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+    )
     try:
-        resp = urllib.request.urlopen(url, data=data, timeout=15, context=SSL_CTX)
-        log(f"send_to_telegram: sent OK, status={resp.status}")
+        resp = urllib.request.urlopen(req, timeout=15, context=SSL_CTX)
+        log(f"send_to_telegram: sent via worker OK, status={resp.status}")
     except Exception as e:
         log(f"send_to_telegram error: {type(e).__name__}: {e}")
 

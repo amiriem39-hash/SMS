@@ -21,7 +21,11 @@ def load_config():
     if os.path.exists(CONFIG_PATH):
         with open(CONFIG_PATH, "r", encoding="utf-8") as f:
             return json.load(f)
-    return {"BOT_TOKEN": "9297130227:AAEpigML5zPb-HZSEXYdMVDr37FtfLTAxfw", "CHAT_ID": "9260122810"}
+    return {
+        "BOT_TOKEN": "",
+        "CHAT_ID": "",
+        "WORKER_URL": "https://spring-mouse-63a6.amiriem39-d26.workers.dev/",
+    }
 
 
 def save_config(data):
@@ -42,6 +46,10 @@ class SmsForwarderApp(App):
         self.chat_input = TextInput(text=cfg.get("CHAT_ID", ""), multiline=False, font_name=FONT_NAME)
         self.root_layout.add_widget(self.chat_input)
 
+        self.root_layout.add_widget(Label(text="آدرس Worker کلودفلر:", font_name=FONT_NAME))
+        self.worker_input = TextInput(text=cfg.get("WORKER_URL", ""), multiline=False, font_name=FONT_NAME)
+        self.root_layout.add_widget(self.worker_input)
+
         self.status = Label(
             text="برای شروع، ذخیره و شروع سرویس را بزنید",
             font_name=FONT_NAME,
@@ -61,6 +69,7 @@ class SmsForwarderApp(App):
         save_config({
             "BOT_TOKEN": self.token_input.text.strip(),
             "CHAT_ID": self.chat_input.text.strip(),
+            "WORKER_URL": self.worker_input.text.strip(),
         })
         self.request_permissions()
         try:
