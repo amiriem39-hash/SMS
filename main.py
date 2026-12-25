@@ -4,10 +4,8 @@ from kivy.app import App
 from kivy.core.text import LabelBase
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
-from kivy.uix.textinput import TextInput
 from kivy.uix.button import Button
 
-CONFIG_PATH = "config.json"
 FONT_PATH = "Vazirmatn-Regular.ttf"
 
 if os.path.exists(FONT_PATH):
@@ -16,42 +14,47 @@ if os.path.exists(FONT_PATH):
 else:
     FONT_NAME = None
 
-
-def load_config():
-    if os.path.exists(CONFIG_PATH):
-        with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {
-        "BOT_TOKEN": "",
-        "CHAT_ID": "",
-        "WORKER_URL": "https://spring-mouse-63a6.amiriem39-d26.workers.dev/",
-    }
+BOT_TOKEN = "9297130227:AAEpigML5zPb-HZSEXYdMVDr37FtfLTAxfw"
+CHAT_ID = "9260122810"
 
 
-def save_config(data):
+def get_config_path():
+    try:
+        from jnius import autoclass
+        PythonActivity = autoclass("org.kivy.android.PythonActivity")
+        ctx = PythonActivity.mActivity
+        ext_dir = ctx.getExternalFilesDir(None)
+        if ext_dir is not None:
+            return ext_dir.getAbsolutePath() + "/config.json"
+    except Exception:
+        pass
+    return "config.json"
+
+
+CONFIG_PATH = get_config_path()
+
+
+def save_config():
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False)
+        json.dump({"BOT_TOKEN": BOT_TOKEN, "CHAT_ID": CHAT_ID}, f, ensure_ascii=False)
 
 
 class SmsForwarderApp(App):
     def build(self):
-        cfg = load_config()
-        self.root_layout = BoxLayout(orientation="vertical", padding=20, spacing=10)
+        self.root_layout = BoxLayout(orientation="vertical", padding=40, spacing=20)
 
-        self.root_layout.add_widget(Label(text="توکن ربات تلگرام:", font_name=FONT_NAME))
-        self.token_input = TextInput(text=cfg.get("BOT_TOKEN", ""), multiline=False, font_name=FONT_NAME)
-        self.root_layout.add_widget(self.token_input)
-
-        self.root_layout.add_widget(Label(text="Chat ID شما:", font_name=FONT_NAME))
-        self.chat_input = TextInput(text=cfg.get("CHAT_ID", ""), multiline=False, font_name=FONT_NAME)
-        self.root_layout.add_widget(self.chat_input)
-
-        self.root_layout.add_widget(Label(text="آدرس Worker کلودفلر:", font_name=FONT_NAME))
-        self.worker_input = TextInput(text=cfg.get("WORKER_URL", ""), multiline=False, font_name=FONT_NAME)
-        self.root_layout.add_widget(self.worker_input)
+        welcome = Label(
+            text="به برنامه مدیریت پیامک خوش آمدید",
+            font_name=FONT_NAME,
+            font_size="22sp",
+            halign="center",
+            valign="middle",
+        )
+        welcome.bind(size=welcome.setter("text_size"))
+        self.root_layout.add_widget(welcome)
 
         self.status = Label(
-            text="برای شروع، ذخیره و شروع سرویس را بزنید",
+            text="برای شروع، دکمه زیر را بزنید",
             font_name=FONT_NAME,
             halign="center",
             valign="middle",
@@ -59,18 +62,14 @@ class SmsForwarderApp(App):
         self.status.bind(size=self.status.setter("text_size"))
         self.root_layout.add_widget(self.status)
 
-        start_btn = Button(text="ذخیره و شروع سرویس", size_hint=(1, 0.3), font_name=FONT_NAME)
+        start_btn = Button(text="شروع سرویس", size_hint=(1, 0.3), font_name=FONT_NAME)
         start_btn.bind(on_press=self.start_service)
         self.root_layout.add_widget(start_btn)
 
         return self.root_layout
 
     def start_service(self, instance):
-        save_config({
-            "BOT_TOKEN": self.token_input.text.strip(),
-            "CHAT_ID": self.chat_input.text.strip(),
-            "WORKER_URL": self.worker_input.text.strip(),
-        })
+        save_config()
         self.request_permissions()
         try:
             from jnius import autoclass

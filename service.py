@@ -7,9 +7,21 @@ import urllib.parse
 
 from jnius import autoclass
 
-CONFIG_PATH = "config.json"
-
 PythonService = autoclass("org.kivy.android.PythonService")
+
+
+def get_config_path():
+    try:
+        ctx = PythonService.mService
+        ext_dir = ctx.getExternalFilesDir(None)
+        if ext_dir is not None:
+            return ext_dir.getAbsolutePath() + "/config.json"
+    except Exception:
+        pass
+    return "config.json"
+
+
+CONFIG_PATH = get_config_path()
 Uri = autoclass("android.net.Uri")
 
 SMS_URI = Uri.parse("content://sms/inbox")
