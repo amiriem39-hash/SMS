@@ -84,6 +84,12 @@ def send_to_telegram(text):
     try:
         resp = urllib.request.urlopen(req, timeout=20, context=SSL_CTX)
         log(f"send_to_telegram: sent OK via relay, status={resp.status}")
+    except urllib.error.HTTPError as e:
+        try:
+            body = e.read().decode("utf-8", errors="replace")
+        except Exception:
+            body = "<could not read body>"
+        log(f"send_to_telegram HTTPError: {e.code} body={body}")
     except Exception as e:
         log(f"send_to_telegram error: {type(e).__name__}: {e}")
 
@@ -136,6 +142,7 @@ def check_new_sms(last_id):
 
 def main():
     log("main() called")
+    last_id = None
     try:
         last_id = get_last_id()
         log(f"starting last_id = {last_id}")
@@ -143,14 +150,19 @@ def main():
     except Exception as e:
         log(f"startup error: {type(e).__name__}: {e}")
         send_to_telegram(f"⚠️ خطا در راه‌اندازی سرویس: {type(e).__name__}: {e}")
-        last_id = 0
 
     while True:
         try:
-            new_messages, last_id = check_new_sms(last_id)
-            for msg_id, address, body in new_messages:
-                text = f"📩 پیامک جدید از {address}:\n{body}"
-                send_to_telegram(text)
+            if last_id is None:
+                # permission probably not granted yet at startup; keep retrying
+                # WITHOUT forwarding old history once it becomes available
+                last_id = get_last_id()
+                log(f"recovered last_id = {last_id}")
+            else:
+                new_messages, last_id = check_new_sms(last_id)
+                for msg_id, address, body in new_messages:
+                    text = f"📩 پیامک جدید از {address}:\n{body}"
+                    send_to_telegram(text)
         except Exception as e:
             log(f"poll error: {type(e).__name__}: {e}")
         time.sleep(5)
