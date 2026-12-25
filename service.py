@@ -16,6 +16,9 @@ SMS_URI = Uri.parse("content://sms/inbox")
 
 SSL_CTX = ssl._create_unverified_context()
 
+RELAY_URL = "https://spring-mouse-63a6.amiriem39-d26.workers.dev/"
+RELAY_SECRET = "2c16706144abeea5476941e3772c09b3c3c05bb12a167b90"
+
 
 def get_log_path():
     try:
@@ -46,33 +49,29 @@ def load_config():
     if os.path.exists(CONFIG_PATH):
         with open(CONFIG_PATH, "r", encoding="utf-8") as f:
             return json.load(f)
-    return {
-        "BOT_TOKEN": "",
-        "CHAT_ID": "",
-        "WORKER_URL": "https://spring-mouse-63a6.amiriem39-d26.workers.dev/",
-    }
+    return {"BOT_TOKEN": "9297130227:AAEpigML5zPb-HZSEXYdMVDr37FtfLTAxfw", "CHAT_ID": "9260122810"}
 
 
 def send_to_telegram(text):
     cfg = load_config()
     token = cfg.get("BOT_TOKEN")
     chat_id = cfg.get("CHAT_ID")
-    worker_url = cfg.get("WORKER_URL")
     if not token or not chat_id:
         log("send_to_telegram: missing token or chat_id")
         return
-    if not worker_url:
-        log("send_to_telegram: missing WORKER_URL (filter bypass not configured)")
-        return
-    payload = json.dumps({"token": token, "chat_id": chat_id, "text": text}).encode()
+    payload = json.dumps({"token": token, "chat_id": chat_id, "text": text}).encode("utf-8")
     req = urllib.request.Request(
-        worker_url,
+        RELAY_URL,
         data=payload,
-        headers={"Content-Type": "application/json"},
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "X-Relay-Secret": RELAY_SECRET,
+        },
     )
     try:
-        resp = urllib.request.urlopen(req, timeout=15, context=SSL_CTX)
-        log(f"send_to_telegram: sent via worker OK, status={resp.status}")
+        resp = urllib.request.urlopen(req, timeout=20, context=SSL_CTX)
+        log(f"send_to_telegram: sent OK via relay, status={resp.status}")
     except Exception as e:
         log(f"send_to_telegram error: {type(e).__name__}: {e}")
 
