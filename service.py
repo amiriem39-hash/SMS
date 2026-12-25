@@ -1,15 +1,20 @@
 import json
 import os
+import ssl
 import time
 import urllib.request
 import urllib.parse
 
-from jnius import autoclass, PythonJavaClass, java_method
+from jnius import autoclass
 
 CONFIG_PATH = "config.json"
 
 PythonService = autoclass("org.kivy.android.PythonService")
-IntentFilter = autoclass("android.content.IntentFilter")
+Uri = autoclass("android.net.Uri")
+
+SMS_URI = Uri.parse("content://sms/inbox")
+
+SSL_CTX = ssl._create_unverified_context()
 
 
 def get_log_path():
@@ -54,57 +59,77 @@ def send_to_telegram(text):
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
     try:
-        resp = urllib.request.urlopen(url, data=data, timeout=15)
+        resp = urllib.request.urlopen(url, data=data, timeout=15, context=SSL_CTX)
         log(f"send_to_telegram: sent OK, status={resp.status}")
     except Exception as e:
         log(f"send_to_telegram error: {type(e).__name__}: {e}")
 
 
-class SmsReceiver(PythonJavaClass):
-    __javainterfaces__ = ["android/content/BroadcastReceiver"]
-    __javacontext__ = "app"
+def get_resolver():
+    return PythonService.mService.getContentResolver()
 
-    @java_method("(Landroid/content/Context;Landroid/content/Intent;)V")
-    def onReceive(self, context, intent):
-        try:
-            SmsMessage = autoclass("android.telephony.SmsMessage")
-            bundle = intent.getExtras()
-            if bundle is None:
-                return
-            pdus = bundle.get("pdus")
-            full_body = ""
-            sender = ""
-            for pdu in pdus:
-                fmt = bundle.getString("format")
-                if fmt:
-                    sms = SmsMessage.createFromPdu(pdu, fmt)
-                else:
-                    sms = SmsMessage.createFromPdu(pdu)
-                sender = sms.getOriginatingAddress()
-                full_body += sms.getMessageBody()
-            text = f"📩 پیامک جدید از {sender}:\n{full_body}"
-            send_to_telegram(text)
-        except Exception as e:
-            log(f"onReceive error: {type(e).__name__}: {e}")
-            send_to_telegram(f"خطا در دریافت پیامک: {e}")
+
+def get_last_id():
+    resolver = get_resolver()
+    cursor = resolver.query(SMS_URI, None, None, None, "date DESC")
+    last_id = 0
+    try:
+        if cursor is not None and cursor.moveToFirst():
+            idx = cursor.getColumnIndex("_id")
+            last_id = cursor.getLong(idx)
+    finally:
+        if cursor is not None:
+            cursor.close()
+    return last_id
+
+
+def check_new_sms(last_id):
+    resolver = get_resolver()
+    cursor = resolver.query(SMS_URI, None, None, None, "date DESC")
+    new_messages = []
+    new_last_id = last_id
+    try:
+        if cursor is not None and cursor.moveToFirst():
+            while True:
+                idx_id = cursor.getColumnIndex("_id")
+                idx_addr = cursor.getColumnIndex("address")
+                idx_body = cursor.getColumnIndex("body")
+                msg_id = cursor.getLong(idx_id)
+                if msg_id <= last_id:
+                    break
+                address = cursor.getString(idx_addr)
+                body = cursor.getString(idx_body)
+                new_messages.append((msg_id, address, body))
+                if msg_id > new_last_id:
+                    new_last_id = msg_id
+                if not cursor.moveToNext():
+                    break
+    finally:
+        if cursor is not None:
+            cursor.close()
+    new_messages.reverse()
+    return new_messages, new_last_id
 
 
 def main():
     log("main() called")
     try:
-        service_context = PythonService.mService
-        log(f"service_context = {service_context}")
-        receiver = SmsReceiver()
-        intent_filter = IntentFilter()
-        intent_filter.addAction("android.provider.Telephony.SMS_RECEIVED")
-        service_context.registerReceiver(receiver, intent_filter)
-        log("receiver registered OK")
+        last_id = get_last_id()
+        log(f"starting last_id = {last_id}")
         send_to_telegram("✅ سرویس دریافت پیامک فعال شد.")
     except Exception as e:
         log(f"startup error: {type(e).__name__}: {e}")
         send_to_telegram(f"⚠️ خطا در راه‌اندازی سرویس: {type(e).__name__}: {e}")
+        last_id = 0
 
     while True:
+        try:
+            new_messages, last_id = check_new_sms(last_id)
+            for msg_id, address, body in new_messages:
+                text = f"📩 پیامک جدید از {address}:\n{body}"
+                send_to_telegram(text)
+        except Exception as e:
+            log(f"poll error: {type(e).__name__}: {e}")
         time.sleep(5)
 
 
