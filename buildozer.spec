@@ -9,7 +9,7 @@ source.include_exts = py,png,jpg,kv,atlas,json,ttf
 version = 1.0
 requirements = python3,kivy,pyjnius,android
 
-services = smsservice:service.py
+services = smsservice:service.py:foreground:sticky
 
 android.permissions = RECEIVE_SMS,READ_SMS,INTERNET,FOREGROUND_SERVICE
 android.api = 33
