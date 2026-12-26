@@ -24,21 +24,36 @@ jobs:
           if [ ! -f "$SDKMGR" ]; then
             SDKMGR=$(find "$HOME/.buildozer" -path "*bin/sdkmanager" | head -n1)
           fi
-          echo "Using sdkmanager at: $SDKMGR"
           yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "build-tools;34.0.0" "platforms;android-33"
 
       - name: Prevent buildozer from re-triggering the broken auto-update
         run: |
           grep -q "^android.skip_update" buildozer.spec || sed -i '/^\[app\]/a android.skip_update = True' buildozer.spec
-          echo "---- buildozer.spec after edit ----"
-          cat buildozer.spec
 
-      - name: Build APK
+      - name: Decode keystore
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KS" | base64 -d > my.keystore
+
+      - name: Build release APK
+        env:
+          P4A_RELEASE_KEYSTORE: ${{ github.workspace }}/my.keystore
+          P4A_RELEASE_KEYSTORE_PASSWD: ${{ secrets.KEYSTORE_PASSWORD }}
+          P4A_RELEASE_KEYALIAS: mykey
+          P4A_RELEASE_KEYALIAS_PASSWD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          yes | buildozer -v android debug
+          yes | buildozer -v android release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: sms-forwarder-apk
+          name: sms-forwarder-release-apk
           path: bin/*.apk
+
+      - name: GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          files: bin/*.apk
+        permissions:
+          contents: write
