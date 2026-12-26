@@ -1,7 +1,7 @@
 [app]
 title = SMS Forwarder
 package.name = smsforwarder
-package.domain = org.test
+package.domain = org.amiriem
 
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json,ttf
