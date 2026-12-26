@@ -16,11 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: First pass (sets up SDK, may fail on build-tools)
+      - name: First pass (sets up SDK)
         run: |
-          yes | buildozer -v android debug || true
+          yes | buildozer -v android debug || echo "first pass failed, continuing"
 
-      - name: Manually install a working build-tools + platform version
+      - name: Install build-tools and platform
         run: |
           SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
           SDKMGR="$SDK_ROOT/tools/bin/sdkmanager"
@@ -29,7 +29,7 @@ jobs:
           fi
           yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "build-tools;34.0.0" "platforms;android-33"
 
-      - name: Prevent buildozer from re-triggering the broken auto-update
+      - name: Prevent buildozer auto-update
         run: |
           grep -q "^android.skip_update" buildozer.spec || sed -i '/^\[app\]/a android.skip_update = True' buildozer.spec
 
@@ -47,14 +47,23 @@ jobs:
         run: |
           yes | buildozer -v android release
 
+      - name: Show output
+        if: always()
+        run: |
+          echo "--- bin folder ---"
+          ls -la bin || echo "bin folder does not exist"
+          find . -name "*.apk" -not -path "./.buildozer/*" || true
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: sms-forwarder-release-apk
           path: bin/*.apk
+          if-no-files-found: error
 
       - name: GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           files: bin/*.apk
+          fail_on_unmatched_files: true
