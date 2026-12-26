@@ -11,7 +11,7 @@ requirements = python3,kivy,pyjnius,android
 
 services = smsservice:service.py:foreground:sticky
 
-android.permissions = RECEIVE_SMS,READ_SMS,INTERNET,FOREGROUND_SERVICE
+android.permissions = RECEIVE_SMS,READ_SMS,SEND_SMS,INTERNET,FOREGROUND_SERVICE
 android.api = 33
 android.minapi = 21
 android.archs = arm64-v8a
