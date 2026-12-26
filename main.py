@@ -87,6 +87,7 @@ class SmsForwarderApp(App):
             request_permissions([
                 Permission.RECEIVE_SMS,
                 Permission.READ_SMS,
+                Permission.SEND_SMS,
                 Permission.INTERNET,
                 Permission.FOREGROUND_SERVICE,
             ])
