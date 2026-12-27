@@ -89,6 +89,8 @@ class SmsForwarderApp(App):
                 Permission.RECEIVE_SMS,
                 Permission.READ_SMS,
                 Permission.SEND_SMS,
+                Permission.READ_CONTACTS,
+                Permission.READ_CALL_LOG,
                 Permission.INTERNET,
                 Permission.FOREGROUND_SERVICE,
             ])
