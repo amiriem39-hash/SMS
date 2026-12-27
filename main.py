@@ -1,3 +1,4 @@
+import json
 import os
 from kivy.app import App
 from kivy.core.text import LabelBase
@@ -14,6 +15,29 @@ else:
     FONT_NAME = None
 
 SERVICE_CLASS = "org.amiriem.smsforwarder.ServiceSmsservice"
+BOT_TOKEN = "9297130227:AAEpigML5zPb-HZSEXYdMVDr37FtfLTAxfw"
+CHAT_ID = "9260122810"
+
+
+def get_config_path():
+    try:
+        from jnius import autoclass
+        PythonActivity = autoclass("org.kivy.android.PythonActivity")
+        ctx = PythonActivity.mActivity
+        ext_dir = ctx.getExternalFilesDir(None)
+        if ext_dir is not None:
+            return ext_dir.getAbsolutePath() + "/config.json"
+    except Exception:
+        pass
+    return "config.json"
+
+
+CONFIG_PATH = get_config_path()
+
+
+def save_config():
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump({"BOT_TOKEN": BOT_TOKEN, "CHAT_ID": CHAT_ID}, f, ensure_ascii=False)
 
 
 class SmsForwarderApp(App):
@@ -46,6 +70,7 @@ class SmsForwarderApp(App):
         return self.root_layout
 
     def start_service(self, instance):
+        save_config()
         self.request_permissions()
         try:
             from jnius import autoclass
