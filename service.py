@@ -1,4 +1,5 @@
 import json
+import os
 import ssl
 import time
 import urllib.request
@@ -18,26 +19,28 @@ SSL_CTX = ssl._create_unverified_context()
 
 RELAY_BASE = "https://spring-mouse-63a6.amiriem39-d26.workers.dev"
 RELAY_URL = RELAY_BASE + "/ingest"
+BULK_URL = RELAY_BASE + "/bulk"
 ACK_URL = RELAY_BASE + "/ack"
 RELAY_SECRET = "2c16706144abeea5476941e3772c09b3c3c05bb12a167b90"
 UA = (
     "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 )
+SYNC_ADDR = "__sync__"
 
 
-def get_log_path():
+def get_ext_dir():
     try:
-        ctx = PythonService.mService
-        ext_dir = ctx.getExternalFilesDir(None)
-        if ext_dir is not None:
-            return ext_dir.getAbsolutePath() + "/sms_forwarder_log.txt"
+        d = PythonService.mService.getExternalFilesDir(None)
+        if d is not None:
+            return d.getAbsolutePath()
     except Exception:
         pass
-    return "sms_forwarder_log.txt"
+    return "."
 
 
-LOG_PATH = get_log_path()
+EXT_DIR = get_ext_dir()
+LOG_PATH = os.path.join(EXT_DIR, "sms_forwarder_log.txt")
 
 
 def log(msg):
@@ -104,16 +107,56 @@ def send_to_backend(direction, address, body, ts):
         log(f"send_to_backend error: {type(e).__name__}: {e}")
 
 
+def read_all(uri):
+    resolver = get_resolver()
+    cursor = resolver.query(uri, None, None, None, "date ASC")
+    out = []
+    try:
+        if cursor is not None and cursor.moveToFirst():
+            i_addr = cursor.getColumnIndex("address")
+            i_body = cursor.getColumnIndex("body")
+            i_date = cursor.getColumnIndex("date")
+            while True:
+                out.append((cursor.getString(i_addr), cursor.getString(i_body), cursor.getLong(i_date)))
+                if not cursor.moveToNext():
+                    break
+    finally:
+        if cursor is not None:
+            cursor.close()
+    return out
+
+
+def full_sync():
+    items = []
+    for direction, uri in (("received", INBOX_URI), ("sent", SENT_URI)):
+        for addr, body, ts in read_all(uri):
+            items.append({"direction": direction, "address": addr or "", "body": body or "", "ts": ts})
+    log(f"full_sync: {len(items)} items")
+    for i in range(0, len(items), 100):
+        relay_request(
+            BULK_URL,
+            {"device_id": DEVICE_ID, "device_name": DEVICE_NAME, "items": items[i:i + 100]},
+            method="POST",
+        )
+    log("full_sync done")
+
+
 def process_outbox():
     data = relay_request(RELAY_BASE + "/outbox?device_id=" + DEVICE_ID)
     for item in data.get("items", []):
-        try:
-            sms = SmsManager.getDefault()
-            sms.sendTextMessage(item["address"], None, item["body"], None, None)
-            log(f"outbox sent id={item['id']} to={item['address']}")
-        except Exception as e:
-            log(f"outbox send error id={item['id']}: {type(e).__name__}: {e}")
-            continue
+        if item.get("address") == SYNC_ADDR:
+            try:
+                full_sync()
+            except Exception as e:
+                log(f"sync error: {type(e).__name__}: {e}")
+                continue
+        else:
+            try:
+                SmsManager.getDefault().sendTextMessage(item["address"], None, item["body"], None, None)
+                log(f"outbox sent id={item['id']} to={item['address']}")
+            except Exception as e:
+                log(f"outbox send error id={item['id']}: {type(e).__name__}: {e}")
+                continue
         try:
             relay_request(ACK_URL, {"id": item["id"]}, method="POST")
         except Exception as e:

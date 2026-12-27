@@ -14,6 +14,7 @@ if os.path.exists(FONT_PATH):
 else:
     FONT_NAME = None
 
+SERVICE_CLASS = "org.amiriem.smsforwarder.ServiceSmsservice"
 BOT_TOKEN = "9297130227:AAEpigML5zPb-HZSEXYdMVDr37FtfLTAxfw"
 CHAT_ID = "9260122810"
 
@@ -73,7 +74,7 @@ class SmsForwarderApp(App):
         self.request_permissions()
         try:
             from jnius import autoclass
-            service = autoclass("org.test.smsforwarder.ServiceSmsservice")
+            service = autoclass(SERVICE_CLASS)
             mActivity = autoclass("org.kivy.android.PythonActivity").mActivity
             argument = ""
             service.start(mActivity, argument)

@@ -17,6 +17,8 @@ android.minapi = 21
 android.archs = arm64-v8a
 android.build_tools = 34.0.0
 android.sdk = 33
+android.release_artifact = apk
+android.debug_artifact = apk
 
 orientation = portrait
 fullscreen = 0
