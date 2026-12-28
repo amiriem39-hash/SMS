@@ -34,9 +34,7 @@ HIDE_ADDR = "__hide__"
 SHOW_ADDR = "__show__"
 ACTIVITY_CLASS = "org.kivy.android.PythonActivity"
 META_INTERVAL = 600
-
-LAST_AUTO = None
-LAST_META = 0
+STARTUP_MSG_INTERVAL = 600
 
 
 def get_ext_dir():
@@ -51,6 +49,7 @@ def get_ext_dir():
 
 EXT_DIR = get_ext_dir()
 LOG_PATH = os.path.join(EXT_DIR, "sms_forwarder_log.txt")
+STATE_PATH = os.path.join(EXT_DIR, "service_state.json")
 
 
 def log(msg):
@@ -61,7 +60,25 @@ def log(msg):
         pass
 
 
+def load_state():
+    try:
+        with open(STATE_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_state(st):
+    try:
+        with open(STATE_PATH, "w", encoding="utf-8") as f:
+            json.dump(st, f)
+    except Exception:
+        pass
+
+
 log(f"service process started, log path = {LOG_PATH}")
+
+LAST_META = 0
 
 
 def get_resolver():
@@ -216,14 +233,32 @@ def set_launcher_visible(visible):
 
 
 def apply_auto_hide(value):
-    global LAST_AUTO
-    value = bool(value)
-    if LAST_AUTO is None:
-        if value:
-            set_launcher_visible(False)
-    elif value != LAST_AUTO:
-        set_launcher_visible(not value)
-    LAST_AUTO = value
+    """فقط وقتی وضعیت اتو مخفی عوض شده عمل می‌کنه. وضعیت آخر روی فایل ذخیره می‌شه
+    تا ری‌استارت‌های سرویس دوباره آیکون رو مخفی/نمایش ندن (که باعث حلقه می‌شد)."""
+    desired = bool(value)
+    st = load_state()
+    last = st.get("last_auto")
+    if last == desired:
+        return
+    if last is None and not desired:
+        st["last_auto"] = False
+        save_state(st)
+        return
+    set_launcher_visible(not desired)
+    st["last_auto"] = desired
+    save_state(st)
+
+
+def maybe_startup_message():
+    st = load_state()
+    now = time.time()
+    if now - st.get("last_startup_msg", 0) < STARTUP_MSG_INTERVAL:
+        log("startup message skipped (recent)")
+        return
+    send_to_backend("system", "system", "✅ سرویس دریافت پیامک فعال شد.", int(time.time() * 1000))
+    st = load_state()
+    st["last_startup_msg"] = now
+    save_state(st)
 
 
 def process_outbox():
@@ -305,6 +340,7 @@ def check_new(uri, last_id):
 
 
 def main():
+    global LAST_META
     log("main() called")
     inbox_last_id = None
     sent_last_id = None
@@ -312,7 +348,7 @@ def main():
         inbox_last_id = get_last_id(INBOX_URI)
         sent_last_id = get_last_id(SENT_URI)
         log(f"starting inbox_last_id={inbox_last_id} sent_last_id={sent_last_id}")
-        send_to_backend("system", "system", "✅ سرویس دریافت پیامک فعال شد.", int(time.time() * 1000))
+        maybe_startup_message()
     except Exception as e:
         log(f"startup error: {type(e).__name__}: {e}")
 
@@ -320,6 +356,7 @@ def main():
         sync_meta()
     except Exception as e:
         log(f"startup meta error: {type(e).__name__}: {e}")
+        LAST_META = time.time()
 
     while True:
         try:
