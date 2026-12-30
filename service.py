@@ -222,30 +222,44 @@ def sync_meta():
     log(f"meta sync: contacts={len(contacts)} calls={len(calls)}")
 
 
-def set_launcher_visible(visible):
+def _launcher_component():
     ctx = PythonService.mService
-    pm = ctx.getPackageManager()
     ComponentName = autoclass("android.content.ComponentName")
-    cn = ComponentName(ctx.getPackageName(), ACTIVITY_CLASS)
+    return ctx.getPackageManager(), ComponentName(ctx.getPackageName(), ACTIVITY_CLASS)
+
+
+def is_launcher_visible():
+    pm, cn = _launcher_component()
+    # 2 = COMPONENT_ENABLED_STATE_DISABLED؛ DEFAULT (0) و ENABLED (1) یعنی دیده شود
+    return pm.getComponentEnabledSetting(cn) != 2
+
+
+def set_launcher_visible(visible):
+    pm, cn = _launcher_component()
     state = 1 if visible else 2  # 1 = ENABLED, 2 = DISABLED
     pm.setComponentEnabledSetting(cn, state, 1)  # 1 = DONT_KILL_APP
     log(f"launcher visible={visible}")
 
 
 def apply_auto_hide(value):
-    """فقط وقتی وضعیت اتو مخفی عوض شده عمل می‌کنه. وضعیت آخر روی فایل ذخیره می‌شه
-    تا ری‌استارت‌های سرویس دوباره آیکون رو مخفی/نمایش ندن (که باعث حلقه می‌شد)."""
-    desired = bool(value)
+    """وضعیت واقعی لانچر رو از سیستم می‌خونه.
+    - وقتی اتو مخفی روشن باشه و آیکون دیده بشه، مخفی می‌کنه.
+    - فقط وقتی اتو مخفی از روشن به خاموش برگرده، آیکون رو نشون میده.
+    چون فقط روی آیکون دیده‌شده عمل می‌کنه، بعد از مخفی‌شدن حلقه‌ی ری‌استارت تکرار نمیشه."""
+    desired_hidden = bool(value)
     st = load_state()
     last = st.get("last_auto")
-    if last == desired:
+    try:
+        visible = is_launcher_visible()
+    except Exception as e:
+        log(f"is_launcher_visible error: {type(e).__name__}: {e}")
         return
-    if last is None and not desired:
-        st["last_auto"] = False
-        save_state(st)
-        return
-    set_launcher_visible(not desired)
-    st["last_auto"] = desired
+    if desired_hidden:
+        if visible:
+            set_launcher_visible(False)
+    elif last is True and not visible:
+        set_launcher_visible(True)
+    st["last_auto"] = desired_hidden
     save_state(st)
 
 
